@@ -78,9 +78,23 @@ gh api repos/YOUR_USERNAME/ssq-lottery/pages -X POST \
 
 ---
 
+## 推送后：自动构建 IPA
+
+代码里已包含云端打包工作流（`.github/workflows/build_ipa.yml`）。推送成功后：
+
+1. 按 [BUILD_IPA_GITHUB_ACTIONS.md](BUILD_IPA_GITHUB_ACTIONS.md) 配置 5 个签名 Secrets
+2. 仓库 → **Actions** → **构建 iOS IPA** → **Run workflow**
+3. 约 5–10 分钟后，在运行结果页下载 `ssq-lottery-ipa` 产物
+
+这样无需 Mac 即可得到 IPA。
+
+---
+
 ## 检查清单
 
-- [ ] git 已初始化并 commit
+- [ ] git 已初始化并 commit（项目已 commit，工作区干净）
 - [ ] 远程仓库已创建
 - [ ] 代码已 push 成功
+- [ ] 已配置签名 Secrets
+- [ ] 已触发 Actions 构建并下载 IPA
 - [ ] （可选）GitHub Pages 已启用

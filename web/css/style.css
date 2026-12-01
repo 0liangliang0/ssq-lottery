@@ -13,8 +13,47 @@
   --border: #e0e0e0;
   --green: #2e7d32;
   --gold: #f9a825;
+  --surface: #fafafa;
   --shadow: 0 2px 8px rgba(0,0,0,0.08);
   --radius: 12px;
+}
+
+/* 深色主题（手动设置 data-theme="dark"） */
+[data-theme="dark"] {
+  --red: #ef5350;
+  --red-light: #ff8a80;
+  --red-bg: #3e1c1c;
+  --blue: #42a5f5;
+  --blue-light: #90caf9;
+  --blue-bg: #1a2a3e;
+  --bg: #121212;
+  --card-bg: #1e1e1e;
+  --text: #eceff1;
+  --text-light: #9e9e9e;
+  --border: #3a3a3a;
+  --gold: #ffca28;
+  --surface: #2a2a2a;
+  --shadow: 0 2px 10px rgba(0,0,0,0.5);
+}
+
+/* 跟随系统深色模式（当未手动设置主题时生效） */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --red: #ef5350;
+    --red-light: #ff8a80;
+    --red-bg: #3e1c1c;
+    --blue: #42a5f5;
+    --blue-light: #90caf9;
+    --blue-bg: #1a2a3e;
+    --bg: #121212;
+    --card-bg: #1e1e1e;
+    --text: #eceff1;
+    --text-light: #9e9e9e;
+    --border: #3a3a3a;
+    --gold: #ffca28;
+    --surface: #2a2a2a;
+    --shadow: 0 2px 10px rgba(0,0,0,0.5);
+  }
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -60,7 +99,7 @@ body {
 
 /* 最新开奖横幅 */
 .latest-banner {
-  background: linear-gradient(135deg, #fff 0%, #fff5f5 100%);
+  background: linear-gradient(135deg, var(--card-bg) 0%, var(--red-bg) 100%);
   margin: 12px;
   padding: 16px;
   border-radius: var(--radius);
@@ -136,7 +175,7 @@ body {
 .mode-desc { font-size: 11px; color: var(--text-light); }
 
 /* 自定义面板 */
-.custom-panel { background: #fafafa; padding: 14px; border-radius: 10px; margin-bottom: 16px; }
+.custom-panel { background: var(--surface); padding: 14px; border-radius: 10px; margin-bottom: 16px; }
 .form-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 10px; }
 .form-row:last-child { margin-bottom: 0; }
 .form-row label { font-size: 13px; color: var(--text-light); white-space: nowrap; }
@@ -168,7 +207,7 @@ body {
 .number-list { display: flex; flex-direction: column; gap: 10px; }
 .number-item {
   display: flex; align-items: center; gap: 6px; padding: 12px;
-  background: #fafafa; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); border-radius: 10px; border: 1px solid var(--border);
 }
 .number-item .balls { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; align-items: center; }
 .number-item .plus { color: var(--text-light); margin: 0 2px; }
@@ -191,7 +230,7 @@ body {
 .ranking-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .rank-item {
   display: flex; align-items: center; gap: 6px; padding: 6px 10px;
-  background: #fafafa; border-radius: 20px; font-size: 12px;
+  background: var(--surface); border-radius: 20px; font-size: 12px;
 }
 .rank-item .rank-num { width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: white; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
 .rank-item .rank-ball { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: white; font-size: 11px; font-weight: 600; }
@@ -199,7 +238,7 @@ body {
 
 /* 统计网格 */
 .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
-.stat-item { text-align: center; padding: 14px 8px; background: #fafafa; border-radius: 10px; }
+.stat-item { text-align: center; padding: 14px 8px; background: var(--surface); border-radius: 10px; }
 .stat-value { font-size: 22px; font-weight: 700; color: var(--red); }
 .stat-label { font-size: 12px; color: var(--text-light); margin-top: 4px; }
 
@@ -211,9 +250,9 @@ body {
 /* 表格 */
 .table-wrapper { overflow-x: auto; }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.data-table th { background: #fafafa; padding: 10px 6px; text-align: center; color: var(--text-light); font-weight: 500; position: sticky; top: 0; }
+.data-table th { background: var(--surface); padding: 10px 6px; text-align: center; color: var(--text-light); font-weight: 500; position: sticky; top: 0; }
 .data-table td { padding: 10px 6px; text-align: center; border-top: 1px solid var(--border); }
-.data-table tr:hover td { background: #fff5f5; }
+.data-table tr:hover td { background: var(--red-bg); }
 .table-balls { display: inline-flex; gap: 3px; }
 .mini-ball { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: white; font-size: 10px; }
 
@@ -225,15 +264,15 @@ body {
 
 /* 购彩记录 */
 .ticket-list { display: flex; flex-direction: column; gap: 12px; }
-.ticket-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fafafa; }
+.ticket-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface); }
 .ticket-card.won { border-color: var(--gold); background: #fffdf5; }
 .ticket-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .ticket-meta { font-size: 12px; color: var(--text-light); }
 .ticket-balls { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-.ticket-result { font-size: 13px; padding: 8px 10px; border-radius: 6px; background: #eee; color: var(--text-light); }
+.ticket-result { font-size: 13px; padding: 8px 10px; border-radius: 6px; background: var(--surface); color: var(--text-light); }
 .ticket-result.pending { background: #e3f2fd; color: var(--blue); }
 .ticket-result.won { background: #fff3e0; color: #e65100; font-weight: 600; }
-.ticket-result.lost { background: #f5f5f5; }
+.ticket-result.lost { background: var(--surface); }
 .ticket-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
 .delete-btn { background: none; border: none; color: #999; font-size: 12px; cursor: pointer; }
 
@@ -252,7 +291,104 @@ body {
 
 .hidden { display: none !important; }
 
+/* ========== 启动画面（幸运中奖视频） ========== */
+.splash-screen {
+  position: fixed; inset: 0; z-index: 2000;
+  background: #1a0a0a;
+  display: flex; align-items: center; justify-content: center;
+  transition: opacity 0.5s ease;
+}
+.splash-screen.fade-out { opacity: 0; pointer-events: none; }
+.splash-video {
+  width: 100%; height: 100%; object-fit: cover;
+  max-width: 640px;
+}
+.splash-skip {
+  position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px); right: 16px;
+  background: rgba(0,0,0,0.45); color: #fff; border: 1px solid rgba(255,255,255,0.4);
+  padding: 8px 16px; border-radius: 20px; font-size: 13px; cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+.splash-skip:hover { background: rgba(0,0,0,0.65); }
+
+/* ========== 设置页 ========== */
+.settings-group { margin-bottom: 20px; }
+.settings-group-title {
+  font-size: 13px; color: var(--text-light); font-weight: 600;
+  padding: 0 4px 8px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.settings-list {
+  background: var(--card-bg); border-radius: var(--radius);
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.settings-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; border-bottom: 1px solid var(--border); min-height: 56px;
+}
+.settings-item:last-child { border-bottom: none; }
+.settings-item-left { display: flex; align-items: center; gap: 12px; }
+.settings-icon { font-size: 20px; width: 24px; text-align: center; }
+.settings-label { font-size: 14px; }
+.settings-desc { font-size: 11px; color: var(--text-light); margin-top: 2px; }
+.segmented {
+  display: inline-flex; background: var(--surface); border-radius: 8px;
+  padding: 3px; border: 1px solid var(--border);
+}
+.segmented button {
+  border: none; background: transparent; color: var(--text-light);
+  padding: 6px 11px; border-radius: 6px; font-size: 12px; cursor: pointer;
+}
+.segmented button.active { background: var(--red); color: white; font-weight: 600; }
+
+/* 开关 */
+.switch {
+  position: relative; width: 48px; height: 28px; flex-shrink: 0;
+}
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .slider {
+  position: absolute; inset: 0; background: #bdbdbd; border-radius: 28px;
+  cursor: pointer; transition: background 0.25s;
+}
+.switch .slider:before {
+  content: ''; position: absolute; width: 22px; height: 22px;
+  left: 3px; bottom: 3px; background: white; border-radius: 50%;
+  transition: transform 0.25s; box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+.switch input:checked + .slider { background: var(--red); }
+.switch input:checked + .slider:before { transform: translateX(20px); }
+
+/* ========== 走势筛选 ========== */
+.filter-toolbar {
+  display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;
+}
+.filter-toolbar select, .filter-toolbar input {
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: 13px; background: var(--card-bg); color: var(--text);
+}
+.filter-toolbar label { font-size: 12px; color: var(--text-light); }
+.filter-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.filter-chip {
+  padding: 5px 12px; border-radius: 16px; font-size: 12px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text-light);
+}
+.filter-chip.active { background: var(--red); color: white; border-color: var(--red); }
+.trend-timeline {
+  display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px;
+}
+.timeline-cell {
+  width: 18px; height: 18px; border-radius: 4px; font-size: 9px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface); color: var(--text-light);
+}
+.timeline-cell.hit { background: var(--red); color: white; }
+.timeline-cell.hit-blue { background: var(--blue); color: white; }
+.filter-result-info {
+  font-size: 13px; color: var(--text); padding: 10px 0;
+  border-top: 1px solid var(--border); margin-top: 8px;
+}
+.filter-result-info b { color: var(--red); font-size: 16px; }
+
 @media (min-width: 641px) {
-  body { background: #eceff1; }
+  body { background: var(--bg); }
   .header-inner, .nav-tabs, .main-content, .latest-banner { max-width: 640px; margin-left: auto; margin-right: auto; }
 }

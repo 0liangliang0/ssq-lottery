@@ -208,6 +208,9 @@
     const sumMin = options.sumMin != null ? Number(options.sumMin) : 0;
     const sumMax = options.sumMax != null ? Number(options.sumMax) : 200;
 
+    // 走势跟随选项：{ type: 'red'|'blue', num: 号码, tendency: 'hot'|'cold'|'balanced' }
+    const follow = options.follow || null;
+
     let redPool = [];
     for (let i = redMin; i <= redMax; i++) if (!exclRed.has(i)) redPool.push(i);
     let bluePool = [];
@@ -260,9 +263,53 @@
           return (freqAll.blue[n] + 1);
         });
         blueSelected = weightedPick(bluePool, bw, 1)[0];
+      } else if (mode === 'follow' && follow && follow.num) {
+        // 走势跟随：目标号码根据倾向决定权重，其余号码按频率加权
+        const target = Number(follow.num);
+        const tendency = follow.tendency || 'balanced';
+        const isRed = follow.type !== 'blue';
+        if (isRed) {
+          const rw = redPool.map(function (n) {
+            if (n === target) {
+              // 近期走热 -> 高权重包含；长期遗漏 -> 中权重（回补）；均衡 -> 普通
+              if (tendency === 'hot') return 9000;
+              if (tendency === 'cold') return 5000;
+              return 2000;
+            }
+            return (freqAll.red[n] + 1);
+          });
+          redSelected = weightedPick(redPool, rw, 6);
+          const bw = bluePool.map(function (n) { return freqRecent.blue[n] * 2 + 1; });
+          blueSelected = weightedPick(bluePool, bw, 1)[0];
+        } else {
+          const rw = redPool.map(function (n) { return freqRecent.red[n] * 2 + omission.red[n] * 0.5 + 1; });
+          redSelected = weightedPick(redPool, rw, 6);
+          const bw = bluePool.map(function (n) {
+            if (n === target) {
+              if (tendency === 'hot') return 9000;
+              if (tendency === 'cold') return 5000;
+              return 2000;
+            }
+            return freqAll.blue[n] + 1;
+          });
+          blueSelected = weightedPick(bluePool, bw, 1)[0];
+        }
       } else {
         redSelected = shuffle(redPool).slice(0, 6);
         blueSelected = shuffle(bluePool)[0];
+      }
+
+      // 走势跟随：目标号强制纳入
+      if (mode === 'follow' && follow && follow.num) {
+        const target = Number(follow.num);
+        if (follow.type !== 'blue') {
+          if (redSelected.indexOf(target) < 0) {
+            if (redSelected.length >= 6) redSelected[5] = target;
+            else redSelected.push(target);
+          }
+        } else {
+          blueSelected = target;
+        }
       }
 
       // 必选号强制纳入
@@ -288,6 +335,54 @@
     }
 
     return results;
+  };
+
+  /**
+   * 查询单个号码最近 N 期的走势轨迹
+   * @returns {Array} [{code, date, hit}] 按期号升序
+   */
+  SSQCore.numberTrend = function (records, type, num, periods) {
+    const data = records.slice(-periods);
+    return data.map(function (r) {
+      const hit = type === 'blue'
+        ? Number(r.blue) === Number(num)
+        : r.red.some(function (n) { return Number(n) === Number(num); });
+      return { code: r.code, date: r.date, hit: hit };
+    });
+  };
+
+  /**
+   * 分析号码走势倾向
+   * @returns {Object} { tendency, recentHit, totalHit, maxOmission, currentOmission }
+   */
+  SSQCore.analyzeTendency = function (trend) {
+    const recent = trend.slice(-10);
+    const recentHit = recent.filter(function (t) { return t.hit; }).length;
+    const totalHit = trend.filter(function (t) { return t.hit; }).length;
+    // 当前遗漏：从末尾往前数连续未出现的期数
+    let currentOmission = 0;
+    for (let i = trend.length - 1; i >= 0; i--) {
+      if (trend[i].hit) break;
+      currentOmission++;
+    }
+    // 最大遗漏
+    let maxOmission = 0, streak = 0;
+    trend.forEach(function (t) {
+      if (t.hit) { maxOmission = Math.max(maxOmission, streak); streak = 0; }
+      else streak++;
+    });
+    maxOmission = Math.max(maxOmission, streak);
+    let tendency = 'balanced';
+    if (recentHit >= 4) tendency = 'hot';
+    else if (currentOmission >= Math.max(8, maxOmission * 0.7)) tendency = 'cold';
+    return {
+      tendency: tendency,
+      tendencyName: tendency === 'hot' ? '近期走热' : tendency === 'cold' ? '长期遗漏' : '走势均衡',
+      recentHit: recentHit,
+      totalHit: totalHit,
+      currentOmission: currentOmission,
+      maxOmission: maxOmission,
+    };
   };
 
   /** 计算当前期距（推荐下一期号） */

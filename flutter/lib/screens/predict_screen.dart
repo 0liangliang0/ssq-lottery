@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/lottery.dart';
 import '../services/lottery_service.dart';
 import '../services/ticket_store.dart';
+import '../services/trend_state.dart';
 import '../widgets/ball.dart';
 
 class PredictScreen extends StatefulWidget {
@@ -41,6 +42,7 @@ class _PredictScreenState extends State<PredictScreen> {
     {'key': 'trend', 'name': '趋势分析', 'icon': Icons.trending_up, 'desc': '热号+冷号'},
     {'key': 'probability', 'name': '概率加权', 'icon': Icons.balance, 'desc': '全历史概率'},
     {'key': 'custom', 'name': '自定义', 'icon': Icons.edit, 'desc': '自主输入'},
+    {'key': 'follow', 'name': '走势跟随', 'icon': Icons.my_location, 'desc': '按筛选走势'},
   ];
 
   @override
@@ -113,7 +115,18 @@ class _PredictScreenState extends State<PredictScreen> {
                     }).toList(),
                   ),
                   const SizedBox(height: 12),
-                  if (_mode == 'custom') _buildCustomPanel() else _buildCountSelector(),
+                  if (_mode == 'custom')
+                    _buildCustomPanel()
+                  else if (_mode == 'follow')
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(10)),
+                      child: Text('当前跟随：${TrendTarget.display}（在趋势分析页设置）',
+                          style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    )
+                  else
+                    _buildCountSelector(),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
@@ -268,6 +281,20 @@ class _PredictScreenState extends State<PredictScreen> {
         blueMax: int.tryParse(_blueMaxCtrl.text) ?? 16,
         sumMin: int.tryParse(_sumMinCtrl.text) ?? 0,
         sumMax: int.tryParse(_sumMaxCtrl.text) ?? 200,
+      );
+    } else if (_mode == 'follow') {
+      if (!TrendTarget.selected) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先在趋势分析页选择走势号码')));
+        return;
+      }
+      result = widget.service.generate(
+        mode: 'follow',
+        count: _count,
+        follow: {
+          'type': TrendTarget.type,
+          'num': TrendTarget.num,
+          'tendency': TrendTarget.tendency,
+        },
       );
     } else {
       result = widget.service.generate(mode: _mode, count: _count);

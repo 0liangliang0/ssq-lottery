@@ -118,6 +118,45 @@ class LotteryService {
     return {'red': red, 'blue': blue};
   }
 
+  /// 单号码走势轨迹：返回最近 periods 期是否命中
+  List<bool> numberTrend(String type, int num, int periods) {
+    final data = _records.sublist(max(0, _records.length - periods));
+    return data.map((r) {
+      if (type == 'blue') return int.tryParse(r.blue) == num;
+      return r.red.any((n) => int.tryParse(n) == num);
+    }).toList();
+  }
+
+  /// 分析走势倾向
+  Map<String, dynamic> analyzeTendency(List<bool> trend) {
+    final recent = trend.sublist(max(0, trend.length - 10));
+    final recentHit = recent.where((v) => v).length;
+    final totalHit = trend.where((v) => v).length;
+    int currentOmission = 0;
+    for (int i = trend.length - 1; i >= 0; i--) {
+      if (trend[i]) break;
+      currentOmission++;
+    }
+    int maxOmission = 0, streak = 0;
+    for (final v in trend) {
+      if (v) { maxOmission = max(maxOmission, streak); streak = 0; }
+      else streak++;
+    }
+    maxOmission = max(maxOmission, streak);
+    String tendency = 'balanced';
+    if (recentHit >= 4) tendency = 'hot';
+    else if (currentOmission >= max(8, (maxOmission * 0.7).round())) tendency = 'cold';
+    final name = tendency == 'hot' ? '近期走热' : tendency == 'cold' ? '长期遗漏' : '走势均衡';
+    return {
+      'tendency': tendency,
+      'name': name,
+      'recentHit': recentHit,
+      'totalHit': totalHit,
+      'currentOmission': currentOmission,
+      'maxOmission': maxOmission,
+    };
+  }
+
   /// 加权随机
   List<int> _weightedPick(List<int> pool, List<int> weights, int count) {
     final p = List<int>.from(pool);
@@ -164,6 +203,7 @@ class LotteryService {
     int blueMax = 16,
     int sumMin = 0,
     int sumMax = 200,
+    Map<String, dynamic>? follow, // {type:'red'|'blue', num:int, tendency:'hot'|'cold'|'balanced'}
   }) {
     if (_records.isEmpty) return [];
     final recent = _records.sublist(max(0, _records.length - 100));
@@ -214,11 +254,40 @@ class LotteryService {
         redSelected = _weightedPick(redPool, rw, 6);
         final bw = bluePool.map((n) => pow(freqAll['blue']![n] + 1, 1.5).toInt() + 1).toList();
         blueSelected = _weightedPick(bluePool, bw, 1)[0];
+      } else if (mode == 'follow' && follow != null && follow['num'] != null) {
+        final target = follow['num'] as int;
+        final tendency = follow['tendency'] as String? ?? 'balanced';
+        final followWeight = tendency == 'hot' ? 9000 : tendency == 'cold' ? 5000 : 2000;
+        final isRed = follow['type'] != 'blue';
+        if (isRed) {
+          final rw = redPool.map((n) => n == target ? followWeight : freqAll['red']![n] + 1).toList();
+          redSelected = _weightedPick(redPool, rw, 6);
+          final bw = bluePool.map((n) => freqRecent['blue']![n] * 2 + 1).toList();
+          blueSelected = _weightedPick(bluePool, bw, 1)[0];
+        } else {
+          final rw = redPool.map((n) => freqRecent['red']![n] * 2 + omissionData['red']![n] ~/ 2 + 1).toList();
+          redSelected = _weightedPick(redPool, rw, 6);
+          final bw = bluePool.map((n) => n == target ? followWeight : freqAll['blue']![n] + 1).toList();
+          blueSelected = _weightedPick(bluePool, bw, 1)[0];
+        }
       } else {
         final rw = redPool.map((n) => mustRed.contains(n) ? 10000 : freqAll['red']![n] + 1).toList();
         redSelected = _weightedPick(redPool, rw, 6);
         final bw = bluePool.map((n) => mustBlue.contains(n) ? 10000 : freqAll['blue']![n] + 1).toList();
         blueSelected = _weightedPick(bluePool, bw, 1)[0];
+      }
+
+      // 走势跟随：目标号强制纳入
+      if (mode == 'follow' && follow != null && follow['num'] != null) {
+        final target = follow['num'] as int;
+        if (follow['type'] != 'blue') {
+          if (!redSelected.contains(target)) {
+            if (redSelected.length >= 6) redSelected[5] = target;
+            else redSelected.add(target);
+          }
+        } else {
+          blueSelected = target;
+        }
       }
 
       // 必选号强制纳入

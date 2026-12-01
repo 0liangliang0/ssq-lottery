@@ -1,7 +1,7 @@
 /**
  * Service Worker - 离线缓存支持
  */
-const CACHE_NAME = 'ssq-app-v1';
+const CACHE_NAME = 'ssq-app-v2';
 const CACHE_ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const CACHE_ASSETS = [
   './js/app.js',
   './js/vendor/chart.umd.min.js',
   './data/ssq_history.json',
+  './assets/lucky_win.mp4',
   './manifest.json',
 ];
 

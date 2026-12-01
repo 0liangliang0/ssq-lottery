@@ -12,6 +12,14 @@
   <script src="js/vendor/chart.umd.min.js"></script>
 </head>
 <body>
+  <!-- 启动画面（幸运中奖视频，可在设置中关闭） -->
+  <div id="splash" class="splash-screen hidden">
+    <video id="splashVideo" class="splash-video" playsinline muted preload="auto">
+      <source src="assets/lucky_win.mp4" type="video/mp4">
+    </video>
+    <button id="splashSkip" class="splash-skip">跳过 ▶</button>
+  </div>
+
   <div id="app">
     <!-- 顶部header -->
     <header class="header">
@@ -40,6 +48,7 @@
       <button class="nav-tab" data-tab="trend">📈 趋势分析</button>
       <button class="nav-tab" data-tab="history">📋 历史数据</button>
       <button class="nav-tab" data-tab="tickets">🎫 我的购彩</button>
+      <button class="nav-tab" data-tab="settings">⚙️ 设置</button>
     </nav>
 
     <main class="main-content">
@@ -73,6 +82,18 @@
               <span class="mode-icon">✏️</span><span class="mode-name">自定义</span>
               <span class="mode-desc">自主输入条件</span>
             </button>
+            <button class="mode-btn" data-mode="follow">
+              <span class="mode-icon">🎯</span><span class="mode-name">走势跟随</span>
+              <span class="mode-desc">按筛选走势预测</span>
+            </button>
+          </div>
+
+          <!-- 走势跟随说明 -->
+          <div id="followPanel" class="custom-panel hidden">
+            <div style="font-size:13px;color:var(--text-light);line-height:1.8">
+              先在「趋势分析 → 号码走势筛选」中选择一个号码并设定走势倾向，此处将基于该号码的历史走势生成号码。
+              <br>当前跟随：<b id="followTarget" style="color:var(--red)">未选择</b>
+            </div>
           </div>
 
           <!-- 自定义条件区 -->
@@ -149,6 +170,37 @@
 
       <!-- ========== 趋势分析页 ========== -->
       <section id="tab-trend" class="tab-panel">
+        <!-- 号码走势筛选 -->
+        <div class="card">
+          <div class="card-header">
+            <h2>号码走势筛选</h2>
+            <span class="subtitle">查询单号码出现轨迹，可用于走势跟随预测</span>
+          </div>
+          <div class="filter-toolbar">
+            <label>球色</label>
+            <select id="filterBallType">
+              <option value="red">红球</option>
+              <option value="blue">蓝球</option>
+            </select>
+            <label>号码</label>
+            <select id="filterBallNum"></select>
+            <label>期数</label>
+            <select id="filterPeriods">
+              <option value="30">最近30期</option>
+              <option value="50" selected>最近50期</option>
+              <option value="100">最近100期</option>
+            </select>
+          </div>
+          <div class="filter-chips">
+            <span class="filter-chip" data-tendency="hot">近期走热</span>
+            <span class="filter-chip" data-tendency="cold">长期遗漏</span>
+            <span class="filter-chip" data-tendency="balanced">均衡</span>
+            <button id="useForPredict" class="text-btn" style="margin-left:auto">用于走势跟随 →</button>
+          </div>
+          <div id="trendTimeline" class="trend-timeline"></div>
+          <div id="filterResult" class="filter-result-info"></div>
+        </div>
+
         <div class="card">
           <div class="card-header">
             <h2>号码频率分布</h2>
@@ -205,6 +257,38 @@
               <button id="searchBtn">搜索</button>
             </div>
           </div>
+          <!-- 走势筛选工具栏 -->
+          <div class="filter-toolbar" style="padding-top:12px;border-top:1px solid var(--border)">
+            <label>和值</label>
+            <select id="histSumFilter">
+              <option value="0">全部</option>
+              <option value="low">低和值(&lt;80)</option>
+              <option value="mid">中和值(80-120)</option>
+              <option value="high">高和值(&gt;120)</option>
+            </select>
+            <label>奇偶比</label>
+            <select id="histOddFilter">
+              <option value="0">全部</option>
+              <option value="6-0">6:0</option>
+              <option value="5-1">5:1</option>
+              <option value="4-2">4:2</option>
+              <option value="3-3">3:3</option>
+              <option value="2-4">2:4</option>
+              <option value="1-5">1:5</option>
+            </select>
+            <label>大小比</label>
+            <select id="histSizeFilter">
+              <option value="0">全部</option>
+              <option value="6-0">6大0小</option>
+              <option value="5-1">5大1小</option>
+              <option value="4-2">4大2小</option>
+              <option value="3-3">3大3小</option>
+              <option value="2-4">2大4小</option>
+              <option value="1-5">1大5小</option>
+            </select>
+            <button id="resetFilter" class="text-btn">重置</button>
+          </div>
+          <div id="filterCountInfo" class="filter-result-info" style="border-top:none;margin-top:0"></div>
           <div class="table-wrapper">
             <table class="data-table">
               <thead>
@@ -231,6 +315,68 @@
           <div id="ticketList" class="ticket-list">
             <div class="empty-state">还没有购彩记录，去"智能选号"生成号码并加入吧</div>
           </div>
+        </div>
+      </section>
+
+      <!-- ========== 设置页 ========== -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="settings-group">
+          <div class="settings-group-title">外观</div>
+          <div class="settings-list">
+            <div class="settings-item">
+              <div class="settings-item-left">
+                <span class="settings-icon">🎨</span>
+                <div><div class="settings-label">界面主题</div><div class="settings-desc">选择浅色、深色或跟随系统</div></div>
+              </div>
+              <div class="segmented" id="themeSegment">
+                <button data-theme-val="light">浅色</button>
+                <button data-theme-val="dark">深色</button>
+                <button data-theme-val="auto" class="active">跟随系统</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title">启动画面</div>
+          <div class="settings-list">
+            <div class="settings-item">
+              <div class="settings-item-left">
+                <span class="settings-icon">🎬</span>
+                <div><div class="settings-label">幸运中奖动画</div><div class="settings-desc">启动时播放中奖庆祝视频</div></div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="splashSwitch" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="settings-item">
+              <div class="settings-item-left">
+                <span class="settings-icon">▶️</span>
+                <div><div class="settings-label">预览动画</div><div class="settings-desc">立即播放一次启动视频</div></div>
+              </div>
+              <button id="previewSplash" class="text-btn">播放</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title">数据</div>
+          <div class="settings-list">
+            <div class="settings-item">
+              <div class="settings-item-left">
+                <span class="settings-icon">📊</span>
+                <div><div class="settings-label">开奖数据</div><div class="settings-desc" id="settingsDataInfo">加载中...</div></div>
+              </div>
+              <button id="settingsUpdate" class="text-btn">更新</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="text-align:center;color:var(--text-light);font-size:12px">
+          <p>双色球选号助手 v1.1</p>
+          <p style="margin-top:4px">数据来源：中国福彩网 & 中彩网</p>
+          <p style="margin-top:8px;color:var(--red)">彩票有风险，投注需谨慎</p>
         </div>
       </section>
     </main>

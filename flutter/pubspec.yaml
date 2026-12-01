@@ -1,7 +1,7 @@
 name: ssq_lottery
 description: 双色球智能选号助手 - 历史数据、趋势分析、智能预测、中奖核对
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+1
 
 environment:
   sdk: '>=2.17.0 <4.0.0'
@@ -12,6 +12,7 @@ dependencies:
   cupertino_icons: ^1.0.2
   fl_chart: ^0.55.1
   shared_preferences: ^2.0.18
+  video_player: ^2.4.0
 
 dev_dependencies:
   flutter_test:
@@ -23,3 +24,4 @@ flutter:
   assets:
     - assets/data/ssq_history.json
     - assets/icon/
+    - assets/video/

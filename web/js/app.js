@@ -5,6 +5,7 @@
   'use strict';
 
   const STORAGE_KEY = 'ssq_tickets_v1';
+  const SETTINGS_KEY = 'ssq_settings_v1';
   const HISTORY_FILE = 'data/ssq_history.json';
   const SERVER_API = 'http://localhost:3000';
 
@@ -15,6 +16,13 @@
   let currentPage = 1;
   const PAGE_SIZE = 20;
   let charts = {};
+
+  // 设置：theme(light/dark/auto), splash(bool)
+  let settings = { theme: 'auto', splash: true };
+  // 走势跟随目标号码
+  let followTarget = null;    // { type, num, tendency }
+  // 历史页筛选后的数据
+  let filteredHistory = null;
 
   // ===== DOM 工具 =====
   const $ = function (id) { return document.getElementById(id); };
@@ -31,6 +39,55 @@
     t.classList.add('show');
     clearTimeout(t._timer);
     t._timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
+  }
+
+  // ===== 设置与主题 =====
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      settings = Object.assign({ theme: 'auto', splash: true }, saved);
+    } catch (e) { /* 使用默认值 */ }
+  }
+  function saveSettings() {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }
+  function applyTheme() {
+    const root = document.documentElement;
+    if (settings.theme === 'auto') {
+      root.removeAttribute('data-theme');
+    } else {
+      root.setAttribute('data-theme', settings.theme);
+    }
+    // 更新设置页分段按钮状态
+    document.querySelectorAll('#themeSegment button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.themeVal === settings.theme);
+    });
+  }
+
+  // ===== 启动画面视频 =====
+  function closeSplash() {
+    const splash = $('splash');
+    if (!splash || splash.classList.contains('hidden')) return;
+    const video = $('splashVideo');
+    try { video.pause(); } catch (e) {}
+    splash.classList.add('fade-out');
+    setTimeout(function () { splash.classList.add('hidden'); splash.classList.remove('fade-out'); }, 500);
+  }
+  function playSplash() {
+    const splash = $('splash');
+    const video = $('splashVideo');
+    if (!splash || !video) return;
+    splash.classList.remove('hidden', 'fade-out');
+    video.currentTime = 0;
+    const p = video.play();
+    if (p && p.catch) p.catch(function () { /* 自动播放被阻止时等待用户交互 */ });
+    // 视频结束或最长 5 秒后自动关闭
+    video.onended = closeSplash;
+    clearTimeout(video._timer);
+    video._timer = setTimeout(closeSplash, 5000);
+  }
+  function maybePlaySplash() {
+    if (settings.splash) playSplash();
   }
 
   // ===== 号码球渲染 =====
@@ -52,6 +109,8 @@
       historyData = json.data || [];
       renderLatest();
       renderNextIssue();
+      // 数据加载后初始化走势筛选（依赖历史数据）
+      initBallNumSelect();
       // 尝试从服务器更新（如果服务在运行）
       tryUpdateFromServer();
     } catch (e) {
@@ -136,7 +195,9 @@
         btn.classList.add('active');
         currentMode = btn.dataset.mode;
         $('customPanel').classList.toggle('hidden', currentMode !== 'custom');
-        $('normalCount').classList.toggle('hidden', currentMode === 'custom');
+        $('followPanel').classList.toggle('hidden', currentMode !== 'follow');
+        $('normalCount').classList.toggle('hidden', currentMode === 'custom' || currentMode === 'follow');
+        if (currentMode === 'follow') updateFollowTargetDisplay();
       });
     });
 
@@ -174,6 +235,11 @@
       options.excludeBlue = parseList($('excludeBlue').value);
       options.sumMin = parseInt($('sumMin').value) || 0;
       options.sumMax = parseInt($('sumMax').value) || 200;
+    }
+    if (currentMode === 'follow') {
+      if (!followTarget) { toast('请先在「趋势分析 → 号码走势筛选」中选择一个号码'); return; }
+      options.count = currentCount;
+      options.follow = followTarget;
     }
     generatedNumbers = SSQCore.generate(historyData, options);
     renderGenerated();
@@ -300,6 +366,96 @@
     });
   }
 
+  // ===== 走势筛选 =====
+  function initBallNumSelect() {
+    const type = $('filterBallType').value;
+    const max = type === 'red' ? 33 : 16;
+    const sel = $('filterBallNum');
+    sel.innerHTML = '';
+    for (let i = 1; i <= max; i++) {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = pad(i);
+      sel.appendChild(opt);
+    }
+    // 默认选中一个号码（option 的 value 是纯数字字符串）
+    const defaultVal = type === 'red' ? '8' : '6';
+    sel.value = defaultVal;
+    if (!sel.value) sel.value = '1'; // 兜底
+    renderNumberTrend();
+  }
+
+  let selectedTendency = null; // 用户在筛选chip上选择的倾向
+
+  function renderNumberTrend() {
+    if (!historyData.length) return;
+    const type = $('filterBallType').value;
+    const num = parseInt($('filterBallNum').value, 10);
+    const periods = parseInt($('filterPeriods').value, 10);
+    const trend = SSQCore.numberTrend(historyData, type, num, periods);
+    const analysis = SSQCore.analyzeTendency(trend);
+    // 若用户没手动选倾向，自动分析
+    const tendency = selectedTendency || analysis.tendency;
+
+    // 时间线
+    const timeline = $('trendTimeline');
+    timeline.innerHTML = '';
+    trend.forEach(function (t) {
+      const cell = el('div', 'timeline-cell' + (t.hit ? (type === 'blue' ? ' hit-blue' : ' hit') : ''));
+      cell.textContent = t.hit ? '●' : '·';
+      cell.title = t.code + ' ' + t.date + (t.hit ? ' 出现' : ' 未出现');
+      timeline.appendChild(cell);
+    });
+
+    // 结果信息
+    const info = $('filterResult');
+    info.innerHTML =
+      '<div><b>' + pad(num) + '</b> ' + (type === 'red' ? '红球' : '蓝球') +
+      ' · 近 ' + periods + ' 期出现 <b>' + analysis.totalHit + '</b> 次' +
+      ' · 近10期出现 <b>' + analysis.recentHit + '</b> 次</div>' +
+      '<div style="margin-top:6px">当前遗漏 <b>' + analysis.currentOmission + '</b> 期' +
+      ' · 历史最大遗漏 <b>' + analysis.maxOmission + '</b> 期' +
+      ' · 自动判定：<span style="color:var(--red);font-weight:600">' + analysis.tendencyName + '</span></div>';
+
+    // 更新跟随目标
+    followTarget = { type: type, num: num, tendency: tendency, analysis: analysis };
+    updateFollowTargetDisplay();
+  }
+
+  function updateFollowTargetDisplay() {
+    const targetEl = $('followTarget');
+    if (!targetEl) return;
+    if (!followTarget) {
+      targetEl.textContent = '未选择';
+      return;
+    }
+    const tn = followTarget.tendency === 'hot' ? '走热追热' :
+               followTarget.tendency === 'cold' ? '冷号回补' : '均衡';
+    targetEl.textContent = (followTarget.type === 'red' ? '红' : '蓝') + ' ' +
+      pad(followTarget.num) + '（' + tn + '）';
+  }
+
+  function initTrendFilter() {
+    $('filterBallType').addEventListener('change', initBallNumSelect);
+    $('filterBallNum').addEventListener('change', function () { selectedTendency = null; renderNumberTrend(); });
+    $('filterPeriods').addEventListener('change', function () { selectedTendency = null; renderNumberTrend(); });
+    document.querySelectorAll('.filter-chip[data-tendency]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectedTendency = chip.dataset.tendency;
+        document.querySelectorAll('.filter-chip[data-tendency]').forEach(function (c) { c.classList.remove('active'); });
+        chip.classList.add('active');
+        renderNumberTrend();
+      });
+    });
+    $('useForPredict').addEventListener('click', function () {
+      // 切到选号页并选中"走势跟随"
+      document.querySelector('.nav-tab[data-tab="predict"]').click();
+      document.querySelector('.mode-btn[data-mode="follow"]').click();
+      toast('已应用走势跟随：' + $('followTarget').textContent);
+    });
+    initBallNumSelect();
+  }
+
   // ===== 趋势分析页 =====
   function renderTrend() {
     if (!historyData.length) return;
@@ -410,14 +566,54 @@
   }
 
   // ===== 历史数据页 =====
+  /** 根据和值/奇偶比/大小比筛选历史数据 */
+  function applyHistoryFilter() {
+    const sumF = $('histSumFilter').value;
+    const oddF = $('histOddFilter').value;
+    const sizeF = $('histSizeFilter').value;
+    if (sumF === '0' && oddF === '0' && sizeF === '0') {
+      filteredHistory = null;
+      return;
+    }
+    filteredHistory = historyData.filter(function (r) {
+      const nums = r.red.map(Number);
+      const sum = nums.reduce(function (a, b) { return a + b; }, 0);
+      // 和值
+      if (sumF === 'low' && sum >= 80) return false;
+      if (sumF === 'mid' && (sum < 80 || sum > 120)) return false;
+      if (sumF === 'high' && sum <= 120) return false;
+      // 奇偶比（奇球数-偶球数）
+      if (oddF !== '0') {
+        const odd = nums.filter(function (n) { return n % 2 === 1; }).length;
+        const even = 6 - odd;
+        if (odd + '-' + even !== oddF) return false;
+      }
+      // 大小比（大球>=17 数-小球数）
+      if (sizeF !== '0') {
+        const big = nums.filter(function (n) { return n >= 17; }).length;
+        const small = 6 - big;
+        if (big + '-' + small !== sizeF) return false;
+      }
+      return true;
+    });
+  }
+
   function renderHistoryTable() {
     const tbody = $('historyTableBody');
     tbody.innerHTML = '';
-    const total = historyData.length;
-    const totalPages = Math.ceil(total / PAGE_SIZE);
+    applyHistoryFilter();
+    const source = filteredHistory || historyData;
+    const total = source.length;
+    const infoEl = $('filterCountInfo');
+    if (filteredHistory) {
+      infoEl.innerHTML = '筛选结果：<b>' + total + '</b> 期（占 ' + (total / historyData.length * 100).toFixed(1) + '%）';
+    } else {
+      infoEl.innerHTML = '';
+    }
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     if (currentPage > totalPages) currentPage = totalPages;
     const start = (currentPage - 1) * PAGE_SIZE;
-    const pageData = historyData.slice().reverse().slice(start, start + PAGE_SIZE);
+    const pageData = source.slice().reverse().slice(start, start + PAGE_SIZE);
     pageData.forEach(function (r) {
       const tr = el('tr');
       let ballsHTML = '<div class="table-balls">';
@@ -436,6 +632,17 @@
   function initHistory() {
     $('prevPage').addEventListener('click', function () { if (currentPage > 1) { currentPage--; renderHistoryTable(); } });
     $('nextPage').addEventListener('click', function () { currentPage++; renderHistoryTable(); });
+    ['histSumFilter', 'histOddFilter', 'histSizeFilter'].forEach(function (id) {
+      $(id).addEventListener('change', function () { currentPage = 1; renderHistoryTable(); });
+    });
+    $('resetFilter').addEventListener('click', function () {
+      $('histSumFilter').value = '0';
+      $('histOddFilter').value = '0';
+      $('histSizeFilter').value = '0';
+      currentPage = 1;
+      renderHistoryTable();
+      toast('筛选已重置');
+    });
     $('searchBtn').addEventListener('click', function () {
       const q = $('searchIssue').value.trim();
       if (!q) { toast('请输入期号'); return; }
@@ -448,6 +655,33 @@
     });
   }
 
+  // ===== 设置页 =====
+  function initSettings() {
+    document.querySelectorAll('#themeSegment button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        settings.theme = btn.dataset.themeVal;
+        saveSettings();
+        applyTheme();
+        toast('主题已切换为' + (settings.theme === 'auto' ? '跟随系统' : settings.theme === 'dark' ? '深色' : '浅色'));
+      });
+    });
+    $('splashSwitch').checked = settings.splash;
+    $('splashSwitch').addEventListener('change', function () {
+      settings.splash = $('splashSwitch').checked;
+      saveSettings();
+      toast(settings.splash ? '启动动画已开启' : '启动动画已关闭');
+    });
+    $('previewSplash').addEventListener('click', playSplash);
+    $('settingsUpdate').addEventListener('click', manualUpdate);
+  }
+
+  function updateSettingsInfo() {
+    const el = $('settingsDataInfo');
+    if (el && historyData.length) {
+      el.textContent = '共 ' + historyData.length + ' 期 · 最新 ' + historyData[historyData.length - 1].code;
+    }
+  }
+
   // ===== 初始化 =====
   function renderAll() {
     renderLatest();
@@ -455,14 +689,21 @@
   }
 
   async function init() {
+    loadSettings();
+    applyTheme();
     initTabs();
     initPredict();
+    initTrendFilter();
     initHistory();
+    initSettings();
     $('updateBtn').addEventListener('click', manualUpdate);
     $('trendRange').addEventListener('change', renderTrend);
     $('sumRange').addEventListener('change', renderSumChart);
+    $('splashSkip').addEventListener('click', closeSplash);
     await loadData();
+    updateSettingsInfo();
     checkAllTickets(); // 启动时自动核对
+    maybePlaySplash(); // 启动画面（若开启）
   }
 
   document.addEventListener('DOMContentLoaded', init);

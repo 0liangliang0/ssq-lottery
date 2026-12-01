@@ -6,11 +6,17 @@ import 'package:fl_chart/fl_chart.dart';
 import '../models/lottery.dart';
 import '../services/lottery_service.dart';
 import '../services/ticket_store.dart';
+import '../services/settings_store.dart';
+import '../services/trend_state.dart';
 import '../widgets/ball.dart';
 import 'predict_screen.dart';
+import 'settings_screen.dart';
+import 'splash_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({Key? key}) : super(key: key);
+  final AppSettings settings;
+  final Future<void> Function(AppSettings) onSettingsChanged;
+  const HomeScreen({Key? key, required this.settings, required this.onSettingsChanged}) : super(key: key);
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -21,6 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late TicketStore _ticketStore;
   int _currentIndex = 0;
   bool _loaded = false;
+  bool _showSplash = true;
 
   @override
   void initState() {
@@ -41,9 +48,17 @@ class _HomeScreenState extends State<HomeScreen> {
       TrendScreen(service: _service, loaded: _loaded),
       HistoryScreen(service: _service),
       TicketsScreen(service: _service, ticketStore: _ticketStore),
+      SettingsScreen(
+        settings: widget.settings,
+        onSettingsChanged: widget.onSettingsChanged,
+        totalIssues: _service.records.length,
+        latestIssue: _service.nextIssue,
+      ),
     ];
 
-    return Scaffold(
+    return Stack(
+      children: [
+    Scaffold(
       appBar: AppBar(
         title: Row(
           mainAxisSize: MainAxisSize.min,
@@ -82,8 +97,16 @@ class _HomeScreenState extends State<HomeScreen> {
           BottomNavigationBarItem(icon: Icon(Icons.show_chart), label: '趋势分析'),
           BottomNavigationBarItem(icon: Icon(Icons.list_alt), label: '历史数据'),
           BottomNavigationBarItem(icon: Icon(Icons.confirmation_number), label: '我的购彩'),
+          BottomNavigationBarItem(icon: Icon(Icons.settings), label: '设置'),
         ],
       ),
+    ),
+    // 启动画面（幸运中奖视频）
+    if (_showSplash && widget.settings.splashVideo)
+      SplashScreen(
+        onDone: () => setState(() => _showSplash = false),
+      ),
+      ],
     );
   }
 }
@@ -102,6 +125,12 @@ class _TrendScreenState extends State<TrendScreen> {
   LotteryService get _service => widget.service;
   int _range = 100;
 
+  // 走势筛选状态
+  String _filterType = 'red';
+  int _filterNum = 8;
+  int _filterPeriods = 50;
+  String? _manualTendency;
+
   @override
   Widget build(BuildContext context) {
     if (!widget.loaded) return const Center(child: CircularProgressIndicator());
@@ -115,6 +144,8 @@ class _TrendScreenState extends State<TrendScreen> {
       padding: const EdgeInsets.all(12),
       child: Column(
         children: [
+          _buildTrendFilterCard(),
+          const SizedBox(height: 4),
           _buildCard(
             title: '号码频率分布',
             trailing: DropdownButton<int>(
@@ -151,6 +182,159 @@ class _TrendScreenState extends State<TrendScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildTrendFilterCard() {
+    final maxNum = _filterType == 'red' ? 33 : 16;
+    if (_filterNum > maxNum) _filterNum = maxNum;
+    final trend = _service.numberTrend(_filterType, _filterNum, _filterPeriods);
+    final analysis = _service.analyzeTendency(trend);
+    final tendency = _manualTendency ?? analysis['tendency'] as String;
+
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: const [
+                Icon(Icons.filter_alt, size: 18, color: Color(0xFFC62828)),
+                SizedBox(width: 6),
+                Text('号码走势筛选', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text('查询单号码出现轨迹，可用于走势跟随预测', style: TextStyle(fontSize: 11, color: Colors.grey)),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Text('球色:', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                const SizedBox(width: 6),
+                DropdownButton<String>(
+                  value: _filterType,
+                  items: const [
+                    DropdownMenuItem(value: 'red', child: Text('红球')),
+                    DropdownMenuItem(value: 'blue', child: Text('蓝球')),
+                  ],
+                  onChanged: (v) {
+                    setState(() {
+                      _filterType = v ?? 'red';
+                      _filterNum = _filterType == 'red' ? 8 : 6;
+                      _manualTendency = null;
+                    });
+                    _syncTrendTarget(tendency: tendency);
+                  },
+                ),
+                const SizedBox(width: 16),
+                const Text('号码:', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                const SizedBox(width: 6),
+                DropdownButton<int>(
+                  value: _filterNum,
+                  items: List.generate(maxNum, (i) => DropdownMenuItem(value: i + 1, child: Text((i + 1).toString().padLeft(2, '0')))),
+                  onChanged: (v) {
+                    setState(() { _filterNum = v ?? 1; _manualTendency = null; });
+                  },
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                const Text('期数:', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                const SizedBox(width: 6),
+                DropdownButton<int>(
+                  value: _filterPeriods,
+                  items: const [
+                    DropdownMenuItem(value: 30, child: Text('最近30期')),
+                    DropdownMenuItem(value: 50, child: Text('最近50期')),
+                    DropdownMenuItem(value: 100, child: Text('最近100期')),
+                  ],
+                  onChanged: (v) {
+                    setState(() { _filterPeriods = v ?? 50; _manualTendency = null; });
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _tendencyChip('hot', '近期走热'),
+                const SizedBox(width: 6),
+                _tendencyChip('cold', '长期遗漏'),
+                const SizedBox(width: 6),
+                _tendencyChip('balanced', '均衡'),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // 时间线
+            Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: trend.asMap().entries.map((e) {
+                final hit = e.value;
+                return Container(
+                  width: 18, height: 18,
+                  decoration: BoxDecoration(
+                    color: hit ? (_filterType == 'blue' ? Colors.blue : const Color(0xFFC62828)) : Colors.grey.shade200,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Center(child: Text(hit ? '●' : '·', style: TextStyle(fontSize: 9, color: hit ? Colors.white : Colors.grey))),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(8)),
+              child: Text(
+                '${_filterNum.toString().padLeft(2, '0')} ${_filterType == 'red' ? '红球' : '蓝球'} · 近$_filterPeriods期出现 ${analysis['totalHit']} 次'
+                ' · 近10期 ${analysis['recentHit']} 次\n当前遗漏 ${analysis['currentOmission']} 期 · 最大遗漏 ${analysis['maxOmission']} 期 · 判定：${analysis['name']}',
+                style: const TextStyle(fontSize: 12, color: Colors.black87),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () {
+                  _syncTrendTarget(tendency: tendency);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已设为走势跟随目标')));
+                },
+                icon: const Icon(Icons.arrow_forward, size: 16),
+                label: const Text('用于走势跟随', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tendencyChip(String key, String label) {
+    final active = _manualTendency == key;
+    return GestureDetector(
+      onTap: () {
+        setState(() => _manualTendency = key);
+        _syncTrendTarget(tendency: key);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFC62828) : Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(label, style: TextStyle(fontSize: 12, color: active ? Colors.white : Colors.grey)),
+      ),
+    );
+  }
+
+  void _syncTrendTarget({required String tendency}) {
+    TrendTarget.type = _filterType;
+    TrendTarget.num = _filterNum;
+    TrendTarget.tendency = tendency;
+    TrendTarget.selected = true;
   }
 
   Widget _buildCard({required String title, Widget? trailing, required Widget child}) {

@@ -24,3 +24,6 @@ __pycache__/
 
 # GitHub token（本地凭证，禁止提交）
 .gh_token
+
+# IPA 构建状态运行时结果
+ipa_status.txt

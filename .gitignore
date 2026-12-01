@@ -1,0 +1,23 @@
+# Flutter 构建产物
+flutter/build/
+flutter/.dart_tool/
+flutter/.flutter-plugins
+flutter/.flutter-plugins-dependencies
+flutter/.packages
+flutter/pubspec.lock
+
+# Node 依赖
+server/node_modules/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+*.log
+
+# 测试截图（可选保留）
+# screenshots/

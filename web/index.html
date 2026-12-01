@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#c62828">
+  <meta name="description" content="双色球智能选号助手 - 历史数据、趋势分析、智能预测、中奖核对">
+  <title>双色球选号助手</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Chart.js 趋势图（本地化，支持离线） -->
+  <script src="js/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部header -->
+    <header class="header">
+      <div class="header-inner">
+        <div class="logo">
+          <span class="ball ball-red mini">●</span>
+          <h1>双色球选号助手</h1>
+        </div>
+        <div class="header-actions">
+          <span id="nextIssue" class="next-issue">下期: --</span>
+          <button id="updateBtn" class="icon-btn" title="更新数据">🔄</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 开奖信息横幅 -->
+    <section class="latest-banner" id="latestBanner">
+      <div class="banner-label">最新开奖 <span id="latestIssue"></span></div>
+      <div class="banner-balls" id="latestBalls"></div>
+      <div class="banner-date" id="latestDate"></div>
+    </section>
+
+    <!-- 主导航 -->
+    <nav class="nav-tabs">
+      <button class="nav-tab active" data-tab="predict">🎯 智能选号</button>
+      <button class="nav-tab" data-tab="trend">📈 趋势分析</button>
+      <button class="nav-tab" data-tab="history">📋 历史数据</button>
+      <button class="nav-tab" data-tab="tickets">🎫 我的购彩</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- ========== 智能选号页 ========== -->
+      <section id="tab-predict" class="tab-panel active">
+        <div class="card">
+          <div class="card-header">
+            <h2>生成号码</h2>
+            <span class="subtitle">选择生成策略，或自定义条件</span>
+          </div>
+
+          <!-- 模式选择 -->
+          <div class="mode-grid">
+            <button class="mode-btn active" data-mode="random">
+              <span class="mode-icon">🎲</span><span class="mode-name">纯随机</span>
+              <span class="mode-desc">完全随机生成</span>
+            </button>
+            <button class="mode-btn" data-mode="hot">
+              <span class="mode-icon">🔥</span><span class="mode-name">热号优先</span>
+              <span class="mode-desc">按历史高频号</span>
+            </button>
+            <button class="mode-btn" data-mode="trend">
+              <span class="mode-icon">📈</span><span class="mode-name">趋势分析</span>
+              <span class="mode-desc">近期热号+冷号</span>
+            </button>
+            <button class="mode-btn" data-mode="probability">
+              <span class="mode-icon">⚖️</span><span class="mode-name">概率加权</span>
+              <span class="mode-desc">全历史概率</span>
+            </button>
+            <button class="mode-btn" data-mode="custom">
+              <span class="mode-icon">✏️</span><span class="mode-name">自定义</span>
+              <span class="mode-desc">自主输入条件</span>
+            </button>
+          </div>
+
+          <!-- 自定义条件区 -->
+          <div id="customPanel" class="custom-panel hidden">
+            <div class="form-row">
+              <label>生成注数</label>
+              <input type="number" id="customCount" value="5" min="1" max="50">
+            </div>
+            <div class="form-row">
+              <label>红球范围</label>
+              <div class="range-inputs">
+                <input type="number" id="redMin" value="1" min="1" max="33" placeholder="最小">
+                <span>-</span>
+                <input type="number" id="redMax" value="33" min="1" max="33" placeholder="最大">
+              </div>
+            </div>
+            <div class="form-row">
+              <label>蓝球范围</label>
+              <div class="range-inputs">
+                <input type="number" id="blueMin" value="1" min="1" max="16" placeholder="最小">
+                <span>-</span>
+                <input type="number" id="blueMax" value="16" min="1" max="16" placeholder="最大">
+              </div>
+            </div>
+            <div class="form-row">
+              <label>必选红球</label>
+              <input type="text" id="mustRed" placeholder="如: 01,05,12（逗号分隔）">
+            </div>
+            <div class="form-row">
+              <label>必选蓝球</label>
+              <input type="text" id="mustBlue" placeholder="如: 08（逗号分隔）">
+            </div>
+            <div class="form-row">
+              <label>排除红球</label>
+              <input type="text" id="excludeRed" placeholder="如: 03,07（逗号分隔）">
+            </div>
+            <div class="form-row">
+              <label>排除蓝球</label>
+              <input type="text" id="excludeBlue" placeholder="如: 02（逗号分隔）">
+            </div>
+            <div class="form-row">
+              <label>和值范围</label>
+              <div class="range-inputs">
+                <input type="number" id="sumMin" value="60" placeholder="最小">
+                <span>-</span>
+                <input type="number" id="sumMax" value="140" placeholder="最大">
+              </div>
+            </div>
+          </div>
+
+          <!-- 普通注数选择 -->
+          <div id="normalCount" class="count-selector">
+            <label>生成注数: </label>
+            <button class="count-btn" data-count="1">1</button>
+            <button class="count-btn active" data-count="5">5</button>
+            <button class="count-btn" data-count="10">10</button>
+            <button class="count-btn" data-count="20">20</button>
+          </div>
+
+          <button id="generateBtn" class="primary-btn">🎲 生成号码</button>
+        </div>
+
+        <!-- 生成结果 -->
+        <div class="card">
+          <div class="card-header">
+            <h2>生成结果</h2>
+            <button id="addAllBtn" class="text-btn">全部加入购彩单 →</button>
+          </div>
+          <div id="generatedList" class="number-list">
+            <div class="empty-state">点击上方"生成号码"开始选号</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 趋势分析页 ========== -->
+      <section id="tab-trend" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>号码频率分布</h2>
+            <select id="trendRange" class="select-control">
+              <option value="50">最近50期</option>
+              <option value="100" selected>最近100期</option>
+              <option value="300">最近300期</option>
+              <option value="500">最近500期</option>
+              <option value="0">全部历史</option>
+            </select>
+          </div>
+          <div class="chart-container">
+            <canvas id="freqChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>红球出现频率排行</h2></div>
+          <div id="hotRanking" class="ranking-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>冷号遗漏排行（最久未出）</h2></div>
+          <div id="coldRanking" class="ranking-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>和值走势</h2>
+            <select id="sumRange" class="select-control">
+              <option value="30">最近30期</option>
+              <option value="50" selected>最近50期</option>
+              <option value="100">最近100期</option>
+            </select>
+          </div>
+          <div class="chart-container">
+            <canvas id="sumChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>开奖概览</h2></div>
+          <div id="overviewStats" class="stats-grid"></div>
+        </div>
+      </section>
+
+      <!-- ========== 历史数据页 ========== -->
+      <section id="tab-history" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>历史开奖数据</h2>
+            <div class="search-box">
+              <input type="text" id="searchIssue" placeholder="输入期号搜索">
+              <button id="searchBtn">搜索</button>
+            </div>
+          </div>
+          <div class="table-wrapper">
+            <table class="data-table">
+              <thead>
+                <tr><th>期号</th><th>开奖日期</th><th>红球</th><th>蓝球</th><th>和值</th></tr>
+              </thead>
+              <tbody id="historyTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button id="prevPage">← 上一页</button>
+            <span id="pageInfo">第 1 页</span>
+            <button id="nextPage">下一页 →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 我的购彩页 ========== -->
+      <section id="tab-tickets" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>我的购彩记录</h2>
+            <span class="subtitle" id="ticketSummary"></span>
+          </div>
+          <div id="ticketList" class="ticket-list">
+            <div class="empty-state">还没有购彩记录，去"智能选号"生成号码并加入吧</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部安全提示 -->
+    <footer class="footer">
+      <p>⚠️ 彩票有风险，投注需谨慎。本工具仅供数据分析参考，预测结果不保证中奖。</p>
+      <p class="version">双色球选号助手 v1.0 | 数据来自中国福彩网 & 中彩网</p>
+    </footer>
+  </div>
+
+  <!-- 提示 Toast -->
+  <div id="toast" class="toast"></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/app.js"></script>
+  <!-- Service Worker 注册 -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    }
+  </script>
+</body>
+</html>

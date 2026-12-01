@@ -15,9 +15,9 @@ on:
 jobs:
   build:
     name: 构建免签名 IPA
-    # xcode-27 是 GitHub 公共预览的 Apple Silicon macOS 镜像，
-    # 自带完整 Xcode，调度快（已在本账号验证可用）。
-    runs-on: xcode-27
+    # 使用标准 macOS 镜像（稳定、调度快），避免公共预览镜像偶发排队后取消。
+    # macos-15 自带 Xcode 16，对 iOS 15.0 部署目标完全兼容。
+    runs-on: macos-15
     timeout-minutes: 120
 
     steps:

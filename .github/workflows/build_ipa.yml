@@ -1,10 +1,10 @@
 name: 构建 iOS IPA（免签名）
 
-# 免签名构建：产出一个未签名的 IPA，用户可自行用 AltStore / Sideloadly /
-# TrollStore / 爱思助手等工具重新签名后安装。无需 Apple 开发者账号。
+# 免签名构建：产出未签名 IPA，用户可用 TrollStore / AltStore / Sideloadly
+# 等工具自行签名安装。无需 Apple 开发者账号、无需任何 Secrets。
 #
 # 触发方式：
-# 1. 手动触发（推荐）：GitHub → Actions → 构建 iOS IPA（免签名）→ Run workflow
+# 1. 手动：GitHub → Actions → 构建 iOS IPA（免签名）→ Run workflow
 # 2. 推送 tag（如 v1.1.0）自动触发
 on:
   workflow_dispatch:
@@ -14,17 +14,32 @@ on:
 
 jobs:
   build:
-    name: 在 macOS 上构建免签名 IPA
-    runs-on: macos-13   # macOS + Xcode 14，兼容项目的 Flutter 版本
+    name: 构建免签名 IPA
+    # xcode-27 是 GitHub 公共预览的 Apple Silicon macOS 镜像，
+    # 自带完整 Xcode，调度快（已在本账号验证可用）。
+    runs-on: xcode-27
+    timeout-minutes: 120
 
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
+      - name: 选择 Xcode
+        run: |
+          set -eu
+          XC=""
+          for c in /Applications/Xcode_27.0.app /Applications/Xcode_27.app /Applications/Xcode.app; do
+            if [ -d "$c" ]; then XC="$c"; break; fi
+          done
+          [ -n "$XC" ] || { echo "::error::未找到 Xcode"; ls -1 /Applications | grep -i xcode || true; exit 1; }
+          echo "Using $XC"
+          echo "DEVELOPER_DIR=$XC/Contents/Developer" >> "$GITHUB_ENV"
+          "$XC/Contents/Developer/usr/bin/xcodebuild" -version
+
       - name: 安装 Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.7.12'   # 兼容 Dart 2.17 代码与 fl_chart 0.55
+          flutter-version: '3.7.12'
           channel: stable
           cache: true
 
@@ -36,27 +51,37 @@ jobs:
         working-directory: flutter/ios
         run: pod install --repo-update
 
-      # ============ 免签名构建 ============
-      # --no-codesign 生成未签名的 Runner.app，再由脚本手动打包为 IPA。
-      # 产出的 IPA 不含有效签名，需用户自行签名安装。
-      - name: 构建 iOS App（不签名）
-        working-directory: flutter
-        run: flutter build ios --release --no-codesign
-
-      - name: 手动打包为 IPA
+      # 用 xcodebuild 归档，禁用代码签名（已验证的免签名方式）
+      - name: 归档 iOS App（不签名）
         working-directory: flutter
         run: |
-          APP_PATH="build/ios/iphoneos/Runner.app"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "❌ 未找到构建产物: $APP_PATH"
-            exit 1
-          fi
+          xcodebuild -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios/derived \
+            -archivePath build/ios/Runner.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            archive
+
+      - name: 打包为未签名 IPA
+        working-directory: flutter
+        run: |
+          set -eu
+          APP=$(find build/ios/Runner.xcarchive/Products/Applications -maxdepth 1 -name 'Runner.app' | head -1)
+          test -n "$APP" || { echo "::error::归档中未找到 Runner.app"; exit 1; }
+          rm -rf build/ios/ipa/Payload
           mkdir -p build/ios/ipa/Payload
-          cp -R "$APP_PATH" build/ios/ipa/Payload/
-          cd build/ios/ipa
-          zip -qry ssq-lottery-unsigned.ipa Payload
+          cp -R "$APP" build/ios/ipa/Payload/
+          if command -v codesign >/dev/null 2>&1; then
+            codesign --remove-signature build/ios/ipa/Payload/Runner.app 2>/dev/null || true
+          fi
+          (cd build/ios/ipa && zip -qry ssq-lottery-unsigned.ipa Payload)
           echo "✅ IPA 打包完成:"
-          ls -lh ssq-lottery-unsigned.ipa
+          ls -lh build/ios/ipa/ssq-lottery-unsigned.ipa
 
       - name: 上传 IPA 产物
         uses: actions/upload-artifact@v4
@@ -64,6 +89,8 @@ jobs:
           name: ssq-lottery-ipa-unsigned
           path: flutter/build/ios/ipa/ssq-lottery-unsigned.ipa
           retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
 
       - name: 完成提示
-        run: echo "✅ 免签名 IPA 构建完成！请在 Actions 运行页下载 ssq-lottery-ipa-unsigned，然后用你自己的工具签名安装。"
+        run: echo "✅ 免签名 IPA 构建完成！下载后用你自己的工具签名安装。"

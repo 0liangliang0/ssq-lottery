@@ -38,30 +38,40 @@ echo "📌 监控构建: $RUN_ID"
 MAX_WAIT=1200
 ELAPSED=0
 INTERVAL=20
-while true; do
-  RESP=$(curl -s "${AUTH[@]}" --retry 5 --retry-all-errors --retry-delay 2 "$API/actions/runs/$RUN_ID")
-  STATUS=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status',''))")
-  CONCLUSION=$(echo "$RESP" | python3 -c "import sys,json; print(json.load(sys.stdin).get('conclusion') or '')")
-
-  echo "[$ELAPSED s] 状态: $STATUS / 结论: ${CONCLUSION:-进行中}"
-
-  if [ "$STATUS" = "completed" ]; then
-    if [ "$CONCLUSION" = "success" ]; then
-      echo "✅ 构建成功"
-      break
-    else
-      echo "❌ 构建失败 (conclusion=$CONCLUSION)"
-      exit 2
-    fi
-  fi
-
-  if [ "$ELAPSED" -ge "$MAX_WAIT" ]; then
-    echo "⏰ 等待超时（${MAX_WAIT}s），构建仍未完成"
-    exit 3
-  fi
-  sleep $INTERVAL
-  ELAPSED=$((ELAPSED + INTERVAL))
-done
+# 用 Python 打开 URL 并解析，单次解析 + 异常自动重试，避免偶发非 JSON 响应导致崩溃
+POLL_SCRIPT='
+import sys, time, json, urllib.request
+url = sys.argv[1]; token = sys.argv[2]; run_id = sys.argv[3]
+max_wait = int(sys.argv[4]); interval = int(sys.argv[5])
+elapsed = 0
+while True:
+    status = conclusion = ""
+    for attempt in range(5):
+        try:
+            req = urllib.request.Request(url + "/actions/runs/" + run_id,
+                headers={"Authorization": "token " + token, "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            status = d.get("status", ""); conclusion = d.get("conclusion") or ""
+            break
+        except Exception as e:
+            if attempt == 4:
+                print("[%ds] API 读取失败: %s，稍后重试" % (elapsed, e), flush=True)
+            time.sleep(3)
+    print("[%ds] 状态: %s / 结论: %s" % (elapsed, status, conclusion or "进行中"), flush=True)
+    if status == "completed":
+        if conclusion == "success":
+            print("__SUCCESS__", flush=True); sys.exit(0)
+        else:
+            print("__FAIL__" + (conclusion or ""), flush=True); sys.exit(2)
+    if elapsed >= max_wait:
+        print("__TIMEOUT__", flush=True); sys.exit(3)
+    time.sleep(interval); elapsed += interval
+'
+RESULT=$(python3 -c "$POLL_SCRIPT" "$API" "$TOKEN" "$RUN_ID" "$MAX_WAIT" "$INTERVAL") || RC=$?
+echo "$RESULT"
+if [ "${RC:-0}" = "2" ]; then echo "❌ 构建失败"; exit 2; fi
+if [ "${RC:-0}" = "3" ]; then echo "⏰ 等待超时"; exit 3; fi
 
 # 获取 artifact 下载链接
 echo "=== 获取 IPA 产物 ==="

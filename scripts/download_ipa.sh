@@ -92,10 +92,19 @@ if [ -z "$DL_URL" ]; then
 fi
 echo "下载链接: $DL_URL"
 
-# 下载（API 会 302 到实际存储，跟随重定向）
+# 下载：API 会 302 到 Azure blob。必须分离 Authorization——
+# 若让 curl 带 token 跟随重定向，blob 会因签名头报 403。
+# 因此先取 Location（带 token，不跟随），再从 blob 下载（不带 token）。
 cd "$OUT_DIR"
-curl -sL "${AUTH[@]}" --retry 5 --retry-all-errors --retry-delay 2 \
-  -o ipa_artifact.zip "$DL_URL"
+HDR=$(mktemp)
+curl -s -D "$HDR" -o /dev/null "${AUTH[@]}" --retry 8 --retry-all-errors --retry-delay 2 "$DL_URL"
+BLOB_URL=$(tr -d '\r' < "$HDR" | grep -i '^location:' | sed 's/^[Ll]ocation: *//' | tail -1)
+rm -f "$HDR"
+if [ -z "$BLOB_URL" ]; then
+  echo "❌ 无法获取 artifact 实际下载地址"
+  exit 5
+fi
+curl -sL --retry 10 --retry-all-errors --retry-delay 2 -o ipa_artifact.zip "$BLOB_URL"
 echo "下载大小: $(wc -c < ipa_artifact.zip) 字节"
 
 # 解压

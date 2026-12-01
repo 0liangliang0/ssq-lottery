@@ -1,21 +1,25 @@
 #!/bin/bash
 # ============================================================
-# 双色球选号助手 - iOS IPA 一键打包脚本
+# 双色球选号助手 - 免签名 IPA 打包脚本
+#
+# 产出未签名的 IPA，供你用自己的工具（AltStore / Sideloadly /
+# TrollStore / 爱思助手等）重新签名后安装。无需 Apple 开发者账号。
+#
 # 运行环境：macOS + Xcode（必须在 Mac 上执行）
 # 用法：
-#   1. 配置好签名（见 BUILD_IPA.md）
-#   2. cd flutter && chmod +x ../scripts/build_ipa.sh
-#   3. ../scripts/build_ipa.sh
+#   cd flutter
+#   bash ../scripts/build_ipa.sh
 # ============================================================
 set -e
 
 echo "============================================"
-echo " 双色球选号助手 - IPA 打包"
+echo " 双色球选号助手 - 免签名 IPA 打包"
 echo "============================================"
 
 # 检查环境
 if [[ "$OSTYPE" != "darwin"* ]]; then
   echo "❌ 错误：此脚本必须在 macOS 上运行"
+  echo "   你在 Linux/Windows 上？请改用 GitHub Actions 云端构建（见 docs/BUILD_IPA_GITHUB_ACTIONS.md）"
   exit 1
 fi
 
@@ -29,50 +33,37 @@ if ! command -v flutter &> /dev/null; then
   exit 1
 fi
 
-# 配置区（请根据你的开发者账号修改）
-BUNDLE_ID="${BUNDLE_ID:-com.example.ssq.lottery}"
-TEAM_ID="${TEAM_ID:-YOUR_TEAM_ID}"
-SIGNING_METHOD="${SIGNING_METHOD:-development}"  # development / distribution / app-store
-PROVISIONING_PROFILE="${PROVISIONING_PROFILE:-}"
-
 cd "$(dirname "$0")/../flutter"
 
-echo "📦 步骤 1/5：清理旧构建"
-flutter clean
-
-echo "📦 步骤 2/5：获取依赖"
+echo "📦 步骤 1/4：获取依赖"
 flutter pub get
 
-echo "📦 步骤 3/5：构建 iOS Release 包"
+echo "📦 步骤 2/4：安装 CocoaPods 依赖"
+cd ios && pod install --repo-update && cd ..
+
+echo "📦 步骤 3/4：构建 iOS App（不签名）"
 flutter build ios --release --no-codesign
 
-echo "📦 步骤 4/5：配置签名"
-if [ -n "$PROVISIONING_PROFILE" ]; then
-  echo "使用指定描述文件: $PROVISIONING_PROFILE"
+echo "📦 步骤 4/4：手动打包为 IPA"
+APP_PATH="build/ios/iphoneos/Runner.app"
+if [ ! -d "$APP_PATH" ]; then
+  echo "❌ 未找到构建产物: $APP_PATH"
+  exit 1
 fi
+mkdir -p build/ios/ipa/Payload
+rm -rf build/ios/ipa/Payload/*
+cp -R "$APP_PATH" build/ios/ipa/Payload/
+cd build/ios/ipa
+zip -qry ssq-lottery-unsigned.ipa Payload
+cd ../..
 
-# 使用 ExportOptions.plist 导出
-EXPORT_PLIST="ios/ExportOptions.plist"
-if [ ! -f "$EXPORT_PLIST" ]; then
-  echo "⚠️  未找到 $EXPORT_PLIST，使用默认配置"
-fi
-
-echo "📦 步骤 5/5：归档并导出 IPA"
-cd ios
-xcodebuild -workspace Runner.xcworkspace \
-  -scheme Runner \
-  -configuration Release \
-  -archivePath build/Runner.xcarchive \
-  clean archive \
-  DEVELOPMENT_TEAM="$TEAM_ID" \
-  PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID"
-
-xcodebuild -exportArchive \
-  -archivePath build/Runner.xcarchive \
-  -exportPath build/ipa \
-  -exportOptionsPlist ExportOptions.plist
-
+IPA_PATH="$(pwd)/build/ios/ipa/ssq-lottery-unsigned.ipa"
 echo "============================================"
 echo "✅ 打包完成！"
-echo "IPA 文件位置：ios/build/ipa/Runner.ipa"
+echo "IPA 文件：$IPA_PATH"
+echo ""
+echo "下一步：用你自己的工具签名安装，例如："
+echo "  • AltStore / Sideloadly（免费 Apple ID 签名）"
+echo "  • TrollStore（永久签名，需 TrollStore 环境）"
+echo "  • 爱思助手 / 其他签名工具"
 echo "============================================"

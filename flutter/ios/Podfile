@@ -1,5 +1,5 @@
-# Flutter 3.7 需要 iOS 11+，统一声明 12.0 以兼容新版 Xcode/CocoaPods
-platform :ios, '12.0'
+# Xcode 27 要求最低 iOS 15.0，统一部署目标避免 archive 失败
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -37,5 +37,9 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    # 强制所有 Pod 目标使用 iOS 15.0（插件 podspec 里常写 11.0，会与 Xcode 27 冲突）
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
   end
 end

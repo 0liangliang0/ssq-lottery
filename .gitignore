@@ -21,3 +21,6 @@ __pycache__/
 
 # 测试截图（可选保留）
 # screenshots/
+
+# GitHub token（本地凭证，禁止提交）
+.gh_token
